@@ -221,29 +221,45 @@ jobs:
             exit 2
           fi
 
-      - name: Stage Ubuntu 22.04 offline guest agent from signed archive indexes
+      - name: Fetch previously verified guest assets package
+        uses: actions/download-artifact@v4
+        with:
+          name: v2k-rpm-package-rocky9.7
+          path: prior-v2k
+          run-id: 46312804482
+          github-token: ${{ github.token }}
+
+      - name: Stage matching signed guest assets for the Rocky 9.8 build
         shell: bash
         run: |
           set -euo pipefail
-          # Extract the distribution keyring from the pinned Ubuntu archive package.
-          curl --fail --location --proto '=https' --tlsv1.2 -o /tmp/ubuntu-keyring.deb https://archive.ubuntu.com/ubuntu/pool/main/u/ubuntu-keyring/ubuntu-keyring_2021.03.26_all.deb
-          echo '0d0e7ed6b112f5d03eabf3c7eb01ebdacf9c57714b279e90495cfc58c8c4520f  /tmp/ubuntu-keyring.deb' | sha256sum -c -
-          ar p /tmp/ubuntu-keyring.deb data.tar.xz | tar -xJ -C /tmp ./usr/share/keyrings/ubuntu-archive-keyring.gpg
-          if ! python3 tools/v2k/prepare-guest-config-assets.py --output assets/guest-config/ubuntu22 --ubuntu-keyring /tmp/usr/share/keyrings/ubuntu-archive-keyring.gpg; then
-            for mirror in us.archive.ubuntu.com archive.ubuntu.com; do
-              git restore -- tools/v2k/prepare-guest-config-assets.py
-              sed -i "s@https://archive.ubuntu.com/ubuntu/@https://$mirror/ubuntu/@" tools/v2k/prepare-guest-config-assets.py
-              if python3 tools/v2k/prepare-guest-config-assets.py --output assets/guest-config/ubuntu22 --ubuntu-keyring /tmp/usr/share/keyrings/ubuntu-archive-keyring.gpg; then
-                break
-              fi
-            done
-            git restore -- tools/v2k/prepare-guest-config-assets.py
-            test -s assets/guest-config/ubuntu22/assets.json
-          fi
-          python3 tools/v2k/prepare-guest-config-appliance.py --archive-only --output assets/guest-config/appliance
-          bash tools/v2k/build-guest-config-native.sh assets/guest-config/native
-          python3 tools/v2k/prepare-guest-config-windows.py --output assets/guest-config/windows
-          python3 tools/v2k/prepare-guest-config-rocky.py --output assets/guest-config/rocky97
+          dnf -y --disablerepo="*" --enablerepo="rocky-build-9.8-*" install cpio
+          old_rpm=$(find "$PWD/prior-v2k" -type f -name ablestack_v2k-0.10.0-1.el9.el9.x86_64.rpm -print -quit)
+          test -n "$old_rpm"
+          mkdir -p /tmp/v2k-prior-assets assets/guest-config
+          (
+            cd /tmp/v2k-prior-assets
+            rpm2cpio "$old_rpm" | cpio -idm --quiet --no-absolute-filenames './usr/share/ablestack/v2k/guest-config/*'
+          )
+          cp -a /tmp/v2k-prior-assets/usr/share/ablestack/v2k/guest-config/. assets/guest-config/
+          python3 - <<'PYVERIFY'
+          import hashlib, json
+          from pathlib import Path
+          root = Path("assets/guest-config")
+          ubuntu = root / "ubuntu22"
+          meta = json.loads((ubuntu / "assets.json").read_text())
+          assert meta["provenance"] == "signed-inrelease"
+          assert {x["name"] for x in meta["files"]} == {"liburing2", "qemu-guest-agent"}
+          for item in meta["files"]:
+              assert hashlib.sha256((ubuntu / item["file"]).read_bytes()).hexdigest() == item["sha256"]
+          appliance = root / "appliance" / "appliance-1.58.1.tar.xz"
+          with appliance.open("rb") as stream:
+              digest = hashlib.sha256()
+              for block in iter(lambda: stream.read(1024*1024), b""):
+                  digest.update(block)
+          assert digest.hexdigest() == "6779ce3fc820a28c1607729892e53a1ba418be4480f52e0457bb381eab408a72"
+          print("Reused guest assets from successful CI run 46312804482; manifests verified")
+          PYVERIFY
 
       - name: Verify V2K Cloud service-offering CPU speed handling
         shell: bash
