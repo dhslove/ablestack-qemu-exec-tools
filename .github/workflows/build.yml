@@ -145,7 +145,7 @@ jobs:
           REPO_PREFIX="rocky-build-${ROCKY_MINOR}"
           case "${ROCKY_MINOR}" in
             9.6|9.7) REPO_ROOT="https://dl.rockylinux.org/vault/rocky/${ROCKY_MINOR}" ;;
-            9.8) REPO_ROOT="https://dl.rockylinux.org/pub/rocky/${ROCKY_MINOR}" ;;
+            9.8) REPO_ROOT="https://dl.rockylinux.org/vault/rocky/${ROCKY_MINOR}" ;;
             *) echo "[ERR] Unsupported Rocky minor for core RPM build: ${ROCKY_MINOR}" >&2; exit 2 ;;
           esac
 
@@ -262,7 +262,7 @@ jobs:
           REPO_PREFIX="rocky-build-${ROCKY_MINOR}"
           case "${ROCKY_MINOR}" in
             9.6|9.7) REPO_ROOT="https://dl.rockylinux.org/vault/rocky/${ROCKY_MINOR}" ;;
-            9.8) REPO_ROOT="https://dl.rockylinux.org/pub/rocky/${ROCKY_MINOR}" ;;
+            9.8) REPO_ROOT="https://dl.rockylinux.org/vault/rocky/${ROCKY_MINOR}" ;;
             *) echo "[ERR] Unsupported Rocky minor for HANGCTL build: ${ROCKY_MINOR}" >&2; exit 2 ;;
           esac
 
@@ -380,7 +380,7 @@ jobs:
           REPO_PREFIX="rocky-build-${ROCKY_MINOR}"
           case "${ROCKY_MINOR}" in
             9.6|9.7) REPO_ROOT="https://dl.rockylinux.org/vault/rocky/${ROCKY_MINOR}" ;;
-            9.8) REPO_ROOT="https://dl.rockylinux.org/pub/rocky/${ROCKY_MINOR}" ;;
+            9.8) REPO_ROOT="https://dl.rockylinux.org/vault/rocky/${ROCKY_MINOR}" ;;
             *) echo "[ERR] Unsupported Rocky minor for FTCTL build: ${ROCKY_MINOR}" >&2; exit 2 ;;
           esac
 
@@ -462,7 +462,7 @@ jobs:
           REPO_PREFIX="rocky-build-${ROCKY_MINOR}"
           case "${ROCKY_MINOR}" in
             9.6|9.7) REPO_ROOT="https://dl.rockylinux.org/vault/rocky/${ROCKY_MINOR}" ;;
-            9.8) REPO_ROOT="https://dl.rockylinux.org/pub/rocky/${ROCKY_MINOR}" ;;
+            9.8) REPO_ROOT="https://dl.rockylinux.org/vault/rocky/${ROCKY_MINOR}" ;;
             *)
               echo "[ERR] Unsupported Rocky minor for V2K build: ${ROCKY_MINOR}" >&2
               exit 2
@@ -511,7 +511,7 @@ jobs:
           REPO_PREFIX="rocky-build-${ROCKY_MINOR}"
           case "${ROCKY_MINOR}" in
             9.6|9.7) REPO_ROOT="https://dl.rockylinux.org/vault/rocky/${ROCKY_MINOR}" ;;
-            9.8) REPO_ROOT="https://dl.rockylinux.org/pub/rocky/${ROCKY_MINOR}" ;;
+            9.8) REPO_ROOT="https://dl.rockylinux.org/vault/rocky/${ROCKY_MINOR}" ;;
             *)
               echo "[ERR] Unsupported Rocky minor for V2K build: ${ROCKY_MINOR}" >&2
               exit 2
@@ -785,7 +785,7 @@ jobs:
           REPO_PREFIX="rocky-n2k-${ROCKY_MINOR}"
           case "${ROCKY_MINOR}" in
             9.6|9.7) REPO_ROOT="https://dl.rockylinux.org/vault/rocky/${ROCKY_MINOR}" ;;
-            9.8) REPO_ROOT="https://dl.rockylinux.org/pub/rocky/${ROCKY_MINOR}" ;;
+            9.8) REPO_ROOT="https://dl.rockylinux.org/vault/rocky/${ROCKY_MINOR}" ;;
             *)
               echo "[ERR] Unsupported Rocky minor for N2K build: ${ROCKY_MINOR}" >&2
               exit 2
