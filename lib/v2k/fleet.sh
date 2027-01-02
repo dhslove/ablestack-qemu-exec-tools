@@ -1903,10 +1903,14 @@ v2k_fleet_cmd_status() {
     local short_wd="${V2K_CLOUD_TASK_WORKDIR:-${vm_name}/${latest_run_id}}"
 
     if [[ "${json_out}" -eq 1 ]]; then
-      items_json+=("$(jq -cn --arg vm "${vm_name}" --arg ph "${phase}" --arg st "${state}" \
+      local transfer=null meter="${V2K_LIB_DIR:-}/guest_configuration_meter.py"
+      if [[ -f "$meter" && -d "$current_vm_dir" ]]; then
+        transfer="$(python3 "$meter" --summary "$current_vm_dir" || echo null)"
+      fi
+      items_json+=("$(jq -cn --argjson transfer "$transfer" --arg vm "${vm_name}" --arg ph "${phase}" --arg st "${state}" \
         --arg step "${step}" --arg display_step "${display_step}" --arg sync "${sync}" --arg wd "${short_wd}" \
         --arg error_code "${error_code}" --argjson hist "${history}" --argjson progress "${progress_json}" --argjson sync_total "${sync_total_json}" \
-        '{vm:$vm, phase:$ph, state:$st, step:$step, display_step:$display_step, sync:$sync, workdir:$wd, error_code:$error_code, history:$hist, sync_progress:$progress.sync, sync_total:$sync_total}')")
+        '{vm:$vm, phase:$ph, state:$st, step:$step, display_step:$display_step, sync:$sync, workdir:$wd, error_code:$error_code, history:$hist, transfer:$transfer, sync_progress:$progress.sync, sync_total:$sync_total}')")
     else
        # Table row format: VM PHASE STATE STEP SYNC WORKDIR
        items_json+=("${vm_name}|${phase}|${state}|${step}|${sync}|${short_wd}")

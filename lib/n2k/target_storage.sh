@@ -239,7 +239,12 @@ n2k_storage_copy_base() {
       image_preallocation_check_tools "${target_format}" "${preallocation}" convert || return $?
       source_size="$(n2k_storage_source_virtual_size_bytes "${source_path}")" || return $?
       image_preallocation_claim "${manifest}" "${idx}" "${target_path}" "${preallocation}" convert || return $?
-      if [[ "${target_format}" == raw && "${preallocation}" == off ]]; then
+      if [[ "${MIGRATION_MEASURE_WRITES:-0}" == 1 ]]; then
+        qemu-img create -q -f "$target_format" -o "preallocation=$preallocation" "$target_path" "$source_size" || return $?
+        if [[ "$preallocation" == falloc || "$preallocation" == full ]]; then allocation_args=(-S 0); fi
+        python3 "$N2K_MIGRATION_LIB_DIR/guest_configuration_meter.py" "$N2K_WORKDIR" "$idx" 1 "$target_path" "$target_format" \
+          qemu-img convert -p -n -O raw "${allocation_args[@]}" "$source_path" || return $?
+      elif [[ "${target_format}" == raw && "${preallocation}" == off ]]; then
         if [[ -b "${source_path}" ]]; then
           dd if="${source_path}" of="${target_path}" bs=16M status=none conv=sparse || return $?
         else
@@ -283,7 +288,12 @@ n2k_storage_copy_base() {
           source_size="$(n2k_storage_source_virtual_size_bytes "$source_path")"
           n2k_storage_rbd_ensure_image "$target_path" "$source_size"
           mapped="$(n2k_storage_map_rbd_krbd "$target_path")"
-          qemu-img convert -p -n -t none -T none -S "$(n2k_storage_rbd_sparse_size)" -O raw "$source_path" "$mapped"
+          if [[ "${MIGRATION_MEASURE_WRITES:-0}" == 1 ]]; then
+            python3 "$N2K_MIGRATION_LIB_DIR/guest_configuration_meter.py" "$N2K_WORKDIR" "$idx" "${attempt:-1}" "$mapped" raw \
+              qemu-img convert -p -n -t none -T none -S "$(n2k_storage_rbd_sparse_size)" -O raw "$source_path"
+          else
+            qemu-img convert -p -n -t none -T none -S "$(n2k_storage_rbd_sparse_size)" -O raw "$source_path" "$mapped"
+          fi
         )
         return $?
       fi

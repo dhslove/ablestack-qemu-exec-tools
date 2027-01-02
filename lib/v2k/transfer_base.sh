@@ -459,6 +459,17 @@ v2k_transfer_base_one() {
           ;;
       esac
 
+      # Keep the converter's source URI in nbdkit's existing run context.
+      if [[ "${MIGRATION_MEASURE_WRITES:-0}" == 1 && ( ( "$st" == file && "$base_method" == nbdcopy ) || ( "$st" == rbd && "$rbd_access_mode" == krbd ) ) ]]; then
+        local meter_args
+        printf -v meter_args '%q ' python3 "$V2K_LIB_DIR/guest_configuration_meter.py" "$V2K_WORKDIR" "$idx" "$attempt" "$out_target" "$out_fmt"
+        if [[ "$base_method" == nbdcopy ]]; then
+          run_str="${child_env_prefix} ${meter_args}${nbdcopy_path} ${allocated_args} --progress \"\$uri\""
+        else
+          run_str="${child_env_prefix} ${meter_args}${qemu_img_path} convert -p -t none -T none ${convert_sparse_args} -O raw \"\$uri\""
+        fi
+      fi
+
       {
         printf '[INFO] Attempt: %s/%s\n' "${attempt}" "${max_attempts}"
         printf '[INFO] Base transfer method: %s\n' "${base_method}"

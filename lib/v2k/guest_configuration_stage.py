@@ -81,7 +81,7 @@ def logical_base(manifest, events, workdir):
                 break
             with path.open("rb") as stream:
                 stream.seek(max(0, os.fstat(stream.fileno()).st_size - 16384))
-                samples = re.findall(rb"(?:^|[\r\n])\s*(?:\(([0-9]{1,3}(?:\.[0-9]+)?)/100%\)|([0-9]{1,3})%)", stream.read())
+                samples = re.findall(rb"(?:^|[\r\n])\s*(?:\(([0-9]{1,3}(?:\.[0-9]+)?)/100%\)|(?:[^\x00-\x7f]+\s*)?([0-9]{1,3})%)", stream.read())
             if samples:
                 value = float(samples[-1][0] or samples[-1][1])
                 if 0 < value < 100:

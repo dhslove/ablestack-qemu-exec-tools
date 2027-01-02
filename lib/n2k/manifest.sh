@@ -1004,7 +1004,11 @@ n2k_manifest_status_summary() {
       | .display_step="BASE_SYNC"' <<<"$sync_progress")"
     observed=""
   fi
-  jq -c --arg observed "$observed" --arg events_log "${events_log}" --argjson resume "${resume}" --argjson sync_progress "${sync_progress}" '
+  local transfer=null meter="${N2K_MIGRATION_LIB_DIR:-}/guest_configuration_meter.py"
+  if [[ -f "$meter" ]]; then
+    transfer="$(python3 "$meter" --summary "$(dirname "$manifest")" || echo null)"
+  fi
+  jq -c --argjson transfer "$transfer" --arg observed "$observed" --arg events_log "${events_log}" --argjson resume "${resume}" --argjson sync_progress "${sync_progress}" '
     {
       schema: .schema,
       run_id: .run.run_id,
@@ -1052,6 +1056,7 @@ n2k_manifest_status_summary() {
       phases: .phases,
       runtime: .runtime,
       resume: $resume,
+      transfer: $transfer,
       display_step: (if $observed != "" then $observed else $sync_progress.display_step end),
       sync_progress: $sync_progress.sync_progress,
       sync_total: $sync_progress.sync_total,

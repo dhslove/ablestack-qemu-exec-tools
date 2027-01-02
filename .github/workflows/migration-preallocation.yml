@@ -32,6 +32,23 @@ permissions:
   contents: read
 
 jobs:
+  migration-scripts:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate and package migration worker scripts
+        run: |
+          for script in lib/{v2k,n2k}/*.sh; do bash -n "$script"; done
+          python3 -B -m unittest discover -s tests -p 'v2k_guest_meter_test.py'
+          tar -czf migration-scripts.tar.gz lib/v2k lib/n2k
+          sha256sum migration-scripts.tar.gz > migration-scripts.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: migration-scripts-${{ github.sha }}
+          path: |
+            migration-scripts.tar.gz
+            migration-scripts.sha256
   contract:
     runs-on: ubuntu-latest
     strategy:
