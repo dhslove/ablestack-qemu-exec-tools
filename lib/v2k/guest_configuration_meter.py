@@ -87,7 +87,9 @@ def ready(proc, sock):
 
 @contextlib.contextmanager
 def destination(target, fmt):
-    path = Path(target)
+    # KRBD may return a udev alias (/dev/rbd/<pool>/<image>). Only use
+    # the canonical device name for sysfs. Keep the copier on its original path.
+    path = Path(target).resolve(strict=True)
     if path.is_block_device() and re.fullmatch(r"rbd\d+", path.name):
         # This device maps only the private staging image for this attempt.
         stat = Path("/sys/class/block") / path.name / "stat"

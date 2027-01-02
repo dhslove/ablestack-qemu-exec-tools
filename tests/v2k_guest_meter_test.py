@@ -11,6 +11,22 @@ import guest_configuration_meter as meter
 
 
 class Meter(unittest.TestCase):
+    def test_krbd_udev_alias_and_direct_device(self):
+        with tempfile.TemporaryDirectory() as temp:
+            node = Path(temp) / "rbd17"
+            node.touch()
+            alias = Path(temp) / "rbd/pool/private.n2k-stage-test"
+            alias.parent.mkdir(parents=True)
+            alias.symlink_to("../../rbd17")
+            for target in (alias, node):
+                with patch.object(Path, "is_block_device", return_value=True), \
+                        patch.object(Path, "read_text", autospec=True, side_effect=[
+                            "0 0 0 0 0 0 15", "0 0 0 0 0 0 24"]) as stat:
+                    with meter.destination(str(target), "raw") as (output, sample):
+                        self.assertEqual(output, str(target))
+                        self.assertEqual(sample(), 9 * 512)
+                        stat.assert_called_with(Path("/sys/class/block/rbd17/stat"))
+
     def test_only_completed_payloads(self):
         writes = meter.Writes()
         for i in (1, 2):
