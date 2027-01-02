@@ -108,7 +108,7 @@ def parse_keyfile(text):
     return cfg, section
 
 
-def validate_keyfiles(configs, source_nics, observed):
+def validate_keyfiles(configs, source_nics, observed, replacements=None):
     known = {n["mac"].lower(): n for n in source_nics}
     selected = {}
     files = []
@@ -145,7 +145,8 @@ def validate_keyfiles(configs, source_nics, observed):
             fail("NIC_MAPPING_AMBIGUOUS")
         profile_ids.add(conn["uuid"])
         conn["interface-name"] = name
-        cfg[eth]["mac-address"] = mac
+        target_mac = (replacements or {}).get(mac, mac)
+        cfg[eth]["mac-address"] = target_mac
         intent = {
             "dhcp4": cfg["ipv4"]["method"] == "auto",
             "dhcp6": False,
@@ -207,7 +208,7 @@ def validate_keyfiles(configs, source_nics, observed):
         if dns or search:
             intent["nameservers"] = {"addresses": dns, "search": search}
         selected[mac] = {
-            "mac": mac,
+            "mac": (replacements or {}).get(mac, mac),
             "ifname": name,
             "source_device_key": str(
                 known[mac].get("device_key", known[mac].get("key", ""))
@@ -227,9 +228,9 @@ def validate_keyfiles(configs, source_nics, observed):
         )
         generated.append(
             {
-                "path": "/etc/systemd/network/10-v2k-" + mac.replace(":", "") + ".link",
+                "path": "/etc/systemd/network/10-v2k-" + target_mac.replace(":", "") + ".link",
                 "content": "[Match]\nMACAddress="
-                + mac
+                + target_mac
                 + "\n\n[Link]\nNamePolicy=\nName="
                 + name
                 + "\nMACAddressPolicy=none\n",

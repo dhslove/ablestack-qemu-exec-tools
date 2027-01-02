@@ -92,6 +92,23 @@ n2k_cloud_target_apply_manifest_config "${apply_manifest}" "ablestack-cloud" '{}
 jq -e '(.target.cloud.nic_mappings // []) | length == 2' \
   "${apply_manifest}" >/dev/null
 
+# A conflicting first NIC receives its new address, including on resume.
+(
+  V2K_LIB_DIR="$ROOT_DIR/lib/v2k"
+  N2K_MIGRATION_LIB_DIR="$V2K_LIB_DIR"
+  copy="$WORK_DIR/remapped.json"
+  cp "$manifest" "$copy"
+  export MIGRATION_CLOUD_NIC_SELECTION='{"4000":{"network":"network-a","sourcemac":"52:54:00:12:34:56","targetmac":"02:00:00:00:00:01"}}'
+  n2k_cloud_target_ensure_manifest_nic_mappings "$copy"
+  unset MIGRATION_CLOUD_NIC_SELECTION
+  n2k_cloud_target_ensure_manifest_nic_mappings "$copy"
+  cfg="$(n2k_cloud_target_required_config_json "$copy")"
+  n2k_cloud_target_nic_request_params_json "$cfg" | jq -e '
+    .["iptonetworklist[0].mac"] == "02:00:00:00:00:01"
+    and .["iptonetworklist[1].mac"] == "52:54:00:65:43:20"
+  ' >/dev/null
+)
+
 cfg="$(n2k_cloud_target_required_config_json "${manifest}")"
 n2k_cloud_target_validate_config \
   "${manifest}" '{"endpoint":"endpoint","api_key":"api-key","secret_key":"secret-key"}'

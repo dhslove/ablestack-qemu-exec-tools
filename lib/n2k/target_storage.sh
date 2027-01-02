@@ -416,6 +416,7 @@ n2k_storage_find_free_nbd() {
   fi
   for i in $(seq 0 127); do
     dev="/dev/nbd${i}"
+    [[ ! -d "${V2K_NBD_LOCK_ROOT:-/var/lock/ablestack-v2k/reservations}/nbd${i}.lock.d" ]] || continue
     n2k_storage_nbd_is_free "${dev}" || continue
     printf '%s' "${dev}"
     return 0
@@ -502,6 +503,7 @@ n2k_storage_connect_qcow2_nbd() {
 
   for i in $(seq 0 127); do
     dev="/dev/nbd${i}"
+    [[ ! -d "${V2K_NBD_LOCK_ROOT:-/var/lock/ablestack-v2k/reservations}/nbd${i}.lock.d" ]] || continue
     n2k_storage_nbd_is_free "${dev}" || continue
 
     err="$(mktemp -t n2k-qemu-nbd-err.XXXXXX)"
@@ -530,7 +532,7 @@ n2k_storage_connect_qcow2_nbd() {
 
     msg="$(tail -n 20 "${err}" 2>/dev/null || true)"
     rm -f "${err}" || true
-    n2k_storage_unmap_qcow2_nbd "${dev}" >/dev/null 2>&1 || true
+    # A failed connect gives us no ownership. Another migration may own this device.
     last_error="dev=${dev}: ${msg}"
   done
 
@@ -552,6 +554,7 @@ n2k_storage_connect_readonly_nbd() {
 
   for i in $(seq 0 127); do
     dev="/dev/nbd${i}"
+    [[ ! -d "${V2K_NBD_LOCK_ROOT:-/var/lock/ablestack-v2k/reservations}/nbd${i}.lock.d" ]] || continue
     n2k_storage_nbd_is_free "${dev}" || continue
 
     err="$(mktemp -t n2k-src-qemu-nbd-err.XXXXXX)"
@@ -580,7 +583,7 @@ n2k_storage_connect_readonly_nbd() {
 
     msg="$(tail -n 20 "${err}" 2>/dev/null || true)"
     rm -f "${err}" || true
-    n2k_storage_unmap_qcow2_nbd "${dev}" >/dev/null 2>&1 || true
+    # A failed connect gives us no ownership. Another migration may own this device.
     last_error="dev=${dev}: ${msg}"
   done
 

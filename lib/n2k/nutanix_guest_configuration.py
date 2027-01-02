@@ -4,6 +4,32 @@
 import argparse,base64,hashlib,json,os,shlex,sys,time,uuid
 from pathlib import Path
 
+def windows_session(host, user, password, timeout, read_timeout):
+    # Select the runtime already chosen by migration_common.sh. Never alter
+    # host crypto policy or install dependencies during a migration.
+    try:
+        import winrm
+        import requests_ntlm
+    except ImportError as exc:
+        raise ValueError("SOURCE_WINRM_RUNTIME_REQUIRED: install_source_runtime.py --wheel-dir <directory>") from exc
+    # Only the legacy requests-ntlm backend needs the system MD4 provider.
+    backend = getattr(requests_ntlm, "requests_ntlm", None)
+    if (getattr(getattr(backend, "ntlm", None), "__name__", "") == "ntlm_auth.ntlm"
+            and "md4" not in hashlib.algorithms_available):
+        raise ValueError("SOURCE_WINRM_RUNTIME_INCOMPATIBLE: install_source_runtime.py --wheel-dir <directory>")
+    return winrm.Session('http://'+host+':5985/wsman', auth=(user, password),
+                         transport='ntlm', operation_timeout_sec=timeout, read_timeout_sec=read_timeout)
+
+
+def source_error(error):
+    if isinstance(error, ValueError):
+        if str(error).startswith('SOURCE_'):
+            return str(error)
+        if str(error).lower() == 'unsupported hash type md4':
+            return "SOURCE_WINRM_RUNTIME_INCOMPATIBLE: install_source_runtime.py --wheel-dir <directory>"
+    return 'SOURCE_CONFIG_REQUIRED: ' + type(error).__name__
+
+
 def run_fixed_powershell(session, script):
     """Avoid cmd.exe's encoded-command limit; stage only a private owned probe."""
     folder=r'C:\Windows\Temp\ABLECLOUD-Capture-'+str(uuid.uuid4())
@@ -36,8 +62,7 @@ def collect(manifest,common):
         elif family=='linuxGuest':os_kind='linux'
     if os_kind not in ['linux','windows']:raise ValueError('SOURCE_GUEST_OS_REQUIRED')
     if os_kind=='windows':
-        import winrm
-        session=winrm.Session('http://'+host+':5985/wsman',auth=(user,password),transport='ntlm',operation_timeout_sec=60,read_timeout_sec=75)
+        session=windows_session(host,user,password,60,75)
         sys.path.insert(0,str(common))
         from guest_configuration_windows_network import source_script
         script=source_script(common)
@@ -68,10 +93,10 @@ def collect(manifest,common):
     return result
 
 def request_shutdown(manifest):
-    import winrm, requests
+    import requests
     expected=str(uuid.UUID(manifest['source']['vm']['uuid']))
     host=os.environ['N2K_SOURCE_GUEST_HOST'];user=os.environ['N2K_SOURCE_GUEST_USER'];password=os.environ['N2K_SOURCE_GUEST_PASSWORD']
-    session=winrm.Session('http://'+host+':5985/wsman',auth=(user,password),transport='ntlm',operation_timeout_sec=20,read_timeout_sec=30)
+    session=windows_session(host,user,password,20,30)
     check=session.run_ps('(Get-CimInstance Win32_ComputerSystemProduct).UUID.ToLower()')
     if check.status_code or str(uuid.UUID(check.std_out.decode().strip()))!=expected:raise ValueError('SOURCE_GUEST_IDENTITY_MISMATCH')
     try:
@@ -97,4 +122,4 @@ def main():
 if __name__=='__main__':
     try:main()
     except Exception as e:
-        print(str(e) if isinstance(e,ValueError) and str(e).startswith('SOURCE_') else 'SOURCE_CONFIG_REQUIRED: '+type(e).__name__,file=sys.stderr);sys.exit(44)
+        print(source_error(e),file=sys.stderr);sys.exit(44)

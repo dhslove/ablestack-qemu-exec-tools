@@ -34,7 +34,8 @@ def ipv4(value):
     return str(address)
 
 
-def validate(network):
+def validate(network, *, bound=False):
+    targets = set()
     """Validate intent, not a live lease; reject unknown fields rather than drop them."""
     if not isinstance(network, dict) or set(network) != {"adapter", "version", "interfaces"} or network.get("adapter") != "windows-nettcpip" or network.get("version") != 1:
         error("SOURCE_CONFIG_REQUIRED")
@@ -53,8 +54,10 @@ def validate(network):
         if m in seen or guid in guids or not isinstance(pnp, str) or not re.fullmatch(r"[A-Za-z0-9_&.{}\\#-]{1,256}", pnp) or pnp.lower() in pnp_ids or nic["admin_enabled"] is not True:
             error("NIC_MAPPING_AMBIGUOUS")
         seen.add(m); guids.add(guid); pnp_ids.add(pnp.lower())
-        if "target_mac" in nic and mac(nic["target_mac"]) != m:
+        target = mac(nic.get("target_mac", m))
+        if target in targets or (target != m and (not bound or not nic.get("target_network_uuid"))):
             error("NIC_MAPPING_AMBIGUOUS")
+        targets.add(target)
         if "target_network_uuid" in nic:
             uuid.UUID(nic["target_network_uuid"])
         if "source_nic_id" in nic and (not isinstance(nic["source_nic_id"], str) or not 1 <= len(nic["source_nic_id"]) <= 128):
@@ -104,16 +107,16 @@ def build(manifest, capture):
     source = manifest["source"]["vm"]["nics"]
     mappings = manifest["target"].get("cloud", {}).get("nic_mappings", [])
     known = {mac(n.get("mac", "")): n for n in source}
-    mapped = {mac(n.get("mac", "")): n for n in mappings}
+    mapped = {mac(n.get("source_mac", n.get("mac", ""))): n for n in mappings}
     selected = {n["source_mac"] for n in network["interfaces"]}
     if len(known) != len(source) or len(mapped) != len(mappings) or set(known) != selected or set(mapped) != selected:
         error("NIC_MAPPING_AMBIGUOUS")
     for n in network["interfaces"]:
         m = n["source_mac"]
         n["source_nic_id"] = str(known[m].get("uuid") or known[m].get("device_key") or known[m].get("key") or mapped[m]["source_key"])
-        n["target_mac"] = m
+        n["target_mac"] = mapped[m]["mac"]
         n["target_network_uuid"] = mapped[m]["network_id"]
-    return validate(network)
+    return validate(network, bound=True)
 
 
 def source_script(directory):

@@ -112,8 +112,14 @@ n2k_cloud_target_ensure_manifest_nic_mappings() {
 
   source_nics_json="$(jq -c '.source.vm.nics // []' "${manifest}")"
   network_ids_json="$(jq -c '.target.cloud.network_ids // []' "${manifest}")"
+  local remap=false
+  if [[ -n "${MIGRATION_CLOUD_NIC_SELECTION:-}" ]] ||
+      jq -e 'any(.target.cloud.nic_mappings[]?; has("source_mac"))' "$manifest" >/dev/null; then
+    remap=true
+  fi
   if ! mappings="$(n2k_cloud_target_build_nic_mappings_json \
       "${source_nics_json}" "${network_ids_json}")"; then
+    if "$remap"; then return 2; fi
     if ! jq -e 'type == "array" and length > 0
         and all(.[]; (tostring | length) > 0)
         and ((map(tostring) | unique | length) == length)' \
@@ -141,6 +147,10 @@ n2k_cloud_target_ensure_manifest_nic_mappings() {
         })
     ' "${manifest}" > "${tmp}" && mv "${tmp}" "${manifest}"
     return
+  fi
+
+  if "$remap"; then
+    mappings="$(python3 "${N2K_MIGRATION_LIB_DIR}/guest_configuration_macs.py" "$manifest" <<<"$mappings")" || return 2
   fi
 
   tmp="$(mktemp)"

@@ -58,6 +58,12 @@ class WindowsNetworkPolicy(unittest.TestCase):
         result=policy.build(manifest,{"network":network})
         self.assertEqual(result["interfaces"][0]["source_nic_id"],"4000")
         self.assertEqual(network,before)
+        replacement = dict(manifest["target"]["cloud"]["nic_mappings"][0],
+                           source_mac=m, mac="02:00:00:00:00:01")
+        changed = copy.deepcopy(manifest)
+        changed["target"]["cloud"]["nic_mappings"] = [replacement]
+        bound = policy.build(changed, {"network": network})["interfaces"][0]
+        self.assertEqual((bound["source_mac"], bound["target_mac"]), (m, replacement["mac"]))
         manifest["target"]["cloud"]["nic_mappings"][0]["mac"]="00:50:56:39:90:02"
         with self.assertRaisesRegex(ValueError,"NIC_MAPPING_AMBIGUOUS"):policy.build(manifest,{"network":network})
 

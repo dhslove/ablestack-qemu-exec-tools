@@ -42,6 +42,7 @@ Requires:       nbdkit-vddk-plugin
 Requires:       qemu-img
 Requires:       libvirt-client
 Requires:       tar
+Requires:       xz
 Requires:       python3-pyyaml
 Requires:       /usr/bin/rpmkeys
 Requires:       /usr/bin/guestfish

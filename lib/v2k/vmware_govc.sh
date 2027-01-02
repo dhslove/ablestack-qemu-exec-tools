@@ -200,11 +200,15 @@ v2k_vmware_vm_shutdown_guest_best_effort() {
   local help
   help="$(v2k_govc vm.power -h 2>&1 || true)"
 
-  # Commonly seen flags in some builds: -shutdown / -reboot / -reset / etc.
-  if echo "${help}" | grep -q -- '-shutdown'; then
-    v2k_govc vm.power -shutdown "${vm}"
-    return 0
-  fi
+  # govc advertises -s=false for guest shutdown. Do not match
+  # -standby, descriptions, or flags belonging to other commands.
+  local flag
+  for flag in -s -shutdown; do
+    if grep -Eq "^[[:space:]]*${flag}([=[:space:]]|$)" <<<"${help}"; then
+      v2k_govc vm.power "${flag}" "${vm}"
+      return $?
+    fi
+  done
 
   return 1
 }

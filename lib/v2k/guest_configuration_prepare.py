@@ -66,6 +66,32 @@ def ubuntu_asset_directory(version):
     return os.environ.get("V2K_GUEST_CONFIG_UBUNTU_ASSETS", "/usr/share/ablestack/v2k/guest-config/" + ("ubuntu24" if version == "24.04" else "ubuntu22"))
 
 
+def windows_appliance(appliance):
+    if not (appliance / "assets.json").is_file():
+        fail("GUEST_CONFIG_NTFS_APPLIANCE_REQUIRED")
+    # RPMs contain the pinned archive. The resolver also accepts a
+    # previously unpacked deployment and verifies the archive before use.
+    try:
+        appliance = resolve_appliance(appliance)
+    except FileNotFoundError:
+        fail("GUEST_CONFIG_APPLIANCE_INCOMPLETE")
+    info = json.loads(
+        (appliance / "assets.json").read_text(errors="surrogateescape")
+    )
+    if (
+        info.get("version") != "1.58.1"
+        or info.get("archive_sha256")
+        != "6779ce3fc820a28c1607729892e53a1ba418be4480f52e0457bb381eab408a72"
+    ):
+        fail("GUEST_CONFIG_APPLIANCE_UNQUALIFIED")
+    for name in ["kernel", "initrd", "root"]:
+        if not (appliance / name).is_file():
+            fail("GUEST_CONFIG_APPLIANCE_INCOMPLETE")
+        if file_sha(appliance / name) != info["files"][name]:
+            fail("GUEST_CONFIG_APPLIANCE_HASH_MISMATCH")
+    return appliance
+
+
 def preflight(manifest):
     require_unsealed(manifest)
     storage = manifest["target"]["storage"]["type"]
@@ -101,20 +127,7 @@ def preflight(manifest):
                 "/usr/share/ablestack/v2k/guest-config/appliance",
             )
         )
-        if not (appliance / "assets.json").is_file():
-            fail("GUEST_CONFIG_NTFS_APPLIANCE_REQUIRED")
-        info = json.loads(
-            (appliance / "assets.json").read_text(errors="surrogateescape")
-        )
-        if (
-            info.get("version") != "1.58.1"
-            or info.get("archive_sha256")
-            != "6779ce3fc820a28c1607729892e53a1ba418be4480f52e0457bb381eab408a72"
-        ):
-            fail("GUEST_CONFIG_APPLIANCE_UNQUALIFIED")
-        for name in ["kernel", "initrd", "root"]:
-            if file_sha(appliance / name) != info["files"][name]:
-                fail("GUEST_CONFIG_APPLIANCE_HASH_MISMATCH")
+        appliance = windows_appliance(appliance)
         # Scope to this preparation process; never replace the host's appliance.
         os.environ["LIBGUESTFS_PATH"] = str(appliance)
         native = Path(

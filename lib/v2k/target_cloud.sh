@@ -123,8 +123,14 @@ v2k_cloud_target_ensure_manifest_nic_mappings() {
 
   source_nics_json="$(jq -c '.source.vm.nics // []' "${manifest}")"
   network_ids_json="$(jq -c '.target.cloud.network_ids // []' "${manifest}")"
+  local remap=false
+  if [[ -n "${MIGRATION_CLOUD_NIC_SELECTION:-}" ]] ||
+      jq -e 'any(.target.cloud.nic_mappings[]?; has("source_mac"))' "$manifest" >/dev/null; then
+    remap=true
+  fi
   if ! mappings="$(v2k_cloud_target_build_nic_mappings_json \
       "${source_nics_json}" "${network_ids_json}" "$selection_json")"; then
+    if "$remap"; then return 2; fi
     if jq -e 'length > 0' <<<"$selection_json" >/dev/null; then
       return 2
     fi
@@ -155,6 +161,10 @@ v2k_cloud_target_ensure_manifest_nic_mappings() {
         })
     ' "${manifest}" > "${tmp}" && mv "${tmp}" "${manifest}"
     return
+  fi
+
+  if "$remap"; then
+    mappings="$(python3 "${V2K_LIB_DIR}/guest_configuration_macs.py" "$manifest" <<<"$mappings")" || return 2
   fi
 
   tmp="$(mktemp)"
@@ -635,8 +645,8 @@ v2k_cloud_target_prepare_static_ipv4() {
   static_ipv4="$(v2k_guest_config_python guest_configuration.py cloud-static-ipv4 --manifest "$manifest")" || return $?
   eligible_nics="$(jq -r --argjson static "$static_ipv4" '
     .target.cloud.nic_mappings[]
-    | select(.explicit_ipv4 != true and $static[.mac] != null)
-    | [.network_id, $static[.mac]] | @tsv
+    | select(.explicit_ipv4 != true and $static[.source_mac // .mac] != null)
+    | [.network_id, $static[.source_mac // .mac]] | @tsv
   ' "$manifest")" || return $?
   [[ -n "$eligible_nics" ]] || return 0
   while IFS=$'\t' read -r network_id address; do

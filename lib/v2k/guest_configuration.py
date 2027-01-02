@@ -85,7 +85,7 @@ def verify(plan):
         if plan["version"] == 2:
             if plan.get("helper_version") != 2 or plan.get("required_features") != [FEATURE] or plan.get("os_version") != "20348":
                 fail("GUEST_CONFIG_PLAN_INVALID")
-            validate_windows_network(plan.get("network"))
+            validate_windows_network(plan.get("network"), bound=True)
         elif plan.get("network") or plan.get("required_features"):
             fail("GUEST_CONFIG_PLAN_INVALID")
         ids = set()
@@ -111,7 +111,7 @@ def verify(plan):
     return plan
 
 
-def validate_network(configs, source_nics, observed):
+def validate_network(configs, source_nics, observed, replacements=None):
     import yaml
 
     allowed = {"version", "renderer", "ethernets"}
@@ -146,7 +146,7 @@ def validate_network(configs, source_nics, observed):
                 and (n["ifname"] == name or (mac and n["mac"].lower() == mac))
             ]
             if not candidates and mac in known:
-                candidates = [{"mac": mac, "ifname": value.get("set-name", name)}]
+                candidates = [{"mac": (replacements or {}).get(mac, mac), "ifname": value.get("set-name", name)}]
             if (
                 not candidates
                 and len(known) == 1
@@ -171,10 +171,10 @@ def validate_network(configs, source_nics, observed):
                 fail("NIC_MAPPING_AMBIGUOUS")
             if value.get("set-name") and value["set-name"] != ifname:
                 fail("NIC_MAPPING_AMBIGUOUS")
-            value["match"] = {"macaddress": mac}
+            value["match"] = {"macaddress": (replacements or {}).get(mac, mac)}
             value["set-name"] = ifname
             selected[mac] = {
-                "mac": mac,
+                "mac": (replacements or {}).get(mac, mac),
                 "ifname": ifname,
                 "source_device_key": str(
                     known[mac].get("device_key", known[mac].get("key", ""))
@@ -234,8 +234,11 @@ def build(manifest, capture, inspected, configs=()):
             fail("GUEST_OS_UNSUPPORTED")
         plan["os_id"] = capture["os_id"]
         adapter = validate_keyfiles if capture["os_id"] == "rocky" else validate_network
+        replacements = {n["source_mac"]: n["mac"] for n in
+                        manifest.get("target", {}).get("cloud", {}).get("nic_mappings", [])
+                        if "source_mac" in n}
         plan["network"] = adapter(
-            configs, manifest["source"]["vm"]["nics"], capture.get("interfaces", [])
+            configs, manifest["source"]["vm"]["nics"], capture.get("interfaces", []), replacements
         )
     else:
         if capture.get("build") != "20348":
