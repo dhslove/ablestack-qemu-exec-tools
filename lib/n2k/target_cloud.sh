@@ -1841,6 +1841,9 @@ n2k_cloud_target_cutover_impl() {
 
   n2k_guest_config_reconcile "$manifest" "$endpoint" "$api_key" "$secret_key" bind || return $?
   if [[ "${start_vm}" -eq 1 && "${inspection_required}" == "false" ]]; then
+    if declare -F n2k_event >/dev/null; then
+      n2k_event INFO "cutover" "" "target_start_requested" '{}' || true
+    fi
     if start_result="$(n2k_cloud_target_start_vm "${endpoint}" "${api_key}" "${secret_key}" "${vm_id}")"; then
       n2k_controller_cloud_verify "$manifest" "$endpoint" "$api_key" "$secret_key" running || return $?
       started=true

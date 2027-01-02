@@ -1887,6 +1887,19 @@ v2k_fleet_cmd_status() {
       display_step="${step}"
     fi
 
+    local stage_reader="${V2K_LIB_DIR:-}/guest_configuration_stage.py" observed=""
+    if [[ "$json_out" == 1 && "$state" != failed && -f "$stage_reader" && -f "$current_manifest" ]]; then
+      observed="$(python3 "$stage_reader" "$current_manifest" "$current_vm_dir/events.log" || true)"
+      if [[ "$observed" == "{"* ]]; then
+        if [[ "$step" == BASE_SYNC || "$display_step" == BASE_SYNC ]]; then
+          progress_json="$(jq -c --argjson sample "$observed" '.sync=$sample' <<<"$progress_json")"
+          sync_total_json="$(jq -c '{kind:"logical",done_bytes,known_total_bytes:.total_bytes,percent}' <<<"$observed")"
+        fi
+      elif [[ -n "$observed" ]]; then
+        display_step="$observed"
+      fi
+    fi
+
     local short_wd="${V2K_CLOUD_TASK_WORKDIR:-${vm_name}/${latest_run_id}}"
 
     if [[ "${json_out}" -eq 1 ]]; then

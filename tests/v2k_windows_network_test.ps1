@@ -99,6 +99,15 @@ Reset-Fixture;$want.ipv4=[pscustomobject]@{dhcp=$true;addresses=@()};$want.defau
 $items=@(Get-V2KExpectedNetwork $binding);Apply-V2KNetwork $items;Observe-V2KNetwork $items|Out-Null
 Assert ($ipif.Dhcp -eq 'Enabled' -and $nameServer -eq '192.0.2.53') 'DHCP with static DNS lost'
 Write-Output 'PASS: DHCP and manual DNS are independent'
+$want.dns=[pscustomobject]@{mode='dhcp';servers=@()}
+$script:servers=@();$script:nameServer=''
+$script:addresses=@([pscustomobject]@{IPAddress='169.254.1.2';PrefixLength=16;SkipAsSource=$false;AddressState='Preferred';PrefixOrigin='WellKnown';InterfaceIndex=7})
+$report=Observe-V2KNetwork $items
+Assert ($report.interfaces[0].observed.dhcp_lease -eq 'NO_LEASE') 'APIPA treated as a lease'
+$script:addresses=@()
+$report=Observe-V2KNetwork $items
+Assert ($report.interfaces[0].observed.dhcp_lease -eq 'NO_LEASE') 'DHCP without an address blocked'
+Write-Output 'PASS: isolated L2 preserves DHCP configuration without a lease'
 Reset-Fixture;$binding.nics[0].network_uuid='foreign'
 try{Get-V2KExpectedNetwork $binding;throw 'Expected conflict'}catch{Assert ($_.Exception.Message -eq 'NIC_BINDING_MISMATCH') 'Wrong NIC conflict'}
 Assert ($mutations -eq 0) 'Binding mismatch mutated state'

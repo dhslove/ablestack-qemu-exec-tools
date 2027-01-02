@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "lib" / d) for d in ("v2k", "n2k")]
+import guest_configuration_stage as stages
 import guest_configuration_macs as macs
 import guest_configuration_prepare as prepare
 import nutanix_guest_configuration as nutanix
@@ -57,3 +58,32 @@ v2k_vmware_vm_shutdown_guest_best_effort manifest
     def test_winrm_error(self):
         self.assertIn("SOURCE_WINRM_RUNTIME_INCOMPATIBLE",
                       nutanix.source_error(ValueError("unsupported hash type md4")))
+
+    def test_cutover_stage(self):
+        events = [json.dumps({"event": "shutdown_source_start"})]
+        self.assertEqual(stages.display({}, events), "shutdown_source")
+        events.append(json.dumps({"phase": "sync.final", "event": "disk_start"}))
+        self.assertEqual(stages.display({}, events), "final_sync")
+        events.append(json.dumps({"event": "cloud_winpe_bootstrap_requested"}))
+        self.assertEqual(stages.display({}, events), "winpe")
+        cloud = {"checkpoint": {"stage": "data-attached"}}
+        self.assertEqual(stages.display(cloud, events), "data-attached")
+        events.extend([json.dumps({"event": "target_start_requested"}), "{"])
+        self.assertEqual(stages.display(cloud, events), "start_vm")
+        cloud["checkpoint"]["stage"] = "guest-config-pending"
+        self.assertEqual(stages.display(cloud, events), "guest-config-pending")
+        self.assertEqual(stages.display({"complete": True}, events), "")
+
+    def test_base_converter_uses_current_attempt_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "logs").mkdir()
+            manifest = {"disks": [{"disk_id": "a", "size_bytes": 6400}, {"disk_id": "b", "size_bytes": 800}]}
+            for event, prefix, progress in [("transfer_attempt_start", "nbdkit_", "25%"),
+                                             ("file_copy_start", "", "(25.00/100%)")]:
+                events = [json.dumps(dict(phase="sync.base", event=event, disk="a", payload={"attempt": 2}))]
+                path = root / "logs" / (prefix + "base_0_attempt_2.log")
+                self.assertIsNone(stages.logical_base(manifest, events, root))
+                path.write_text("ignored 89%"+chr(13)+progress)
+                sample = stages.logical_base(manifest, events, root)
+                self.assertEqual((sample["done_bytes"], sample["total_bytes"], sample["percent"]), (1600, 7200, 22))

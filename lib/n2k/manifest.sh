@@ -994,7 +994,17 @@ n2k_manifest_status_summary() {
   local resume sync_progress
   resume="$(n2k_manifest_resume_summary "${manifest}")"
   sync_progress="$(n2k_manifest_sync_progress_summary "${manifest}")"
-  jq -c --arg events_log "${events_log}" --argjson resume "${resume}" --argjson sync_progress "${sync_progress}" '
+  local stage_reader="${N2K_MIGRATION_LIB_DIR:-}/guest_configuration_stage.py" observed=""
+  if [[ -f "$stage_reader" && -f "$events_log" ]]; then
+    observed="$(python3 "$stage_reader" "$manifest" "$events_log" || true)"
+  fi
+  if [[ "$observed" == "{"* ]]; then
+    sync_progress="$(jq -c --argjson sample "$observed" '.sync_progress=$sample |
+      .sync_total={done_bytes:$sample.done_bytes,known_total_bytes:$sample.total_bytes,percent:$sample.percent}
+      | .display_step="BASE_SYNC"' <<<"$sync_progress")"
+    observed=""
+  fi
+  jq -c --arg observed "$observed" --arg events_log "${events_log}" --argjson resume "${resume}" --argjson sync_progress "${sync_progress}" '
     {
       schema: .schema,
       run_id: .run.run_id,
@@ -1042,7 +1052,7 @@ n2k_manifest_status_summary() {
       phases: .phases,
       runtime: .runtime,
       resume: $resume,
-      display_step: $sync_progress.display_step,
+      display_step: (if $observed != "" then $observed else $sync_progress.display_step end),
       sync_progress: $sync_progress.sync_progress,
       sync_total: $sync_progress.sync_total,
       cleanup: {

@@ -124,7 +124,11 @@ function Observe-V2KNetwork($items){
   $addresses=@($state.addresses)
   if($want.ipv4.dhcp){
    $usable=@($addresses|Where-Object {$_.origin -eq 'Dhcp' -and $_.state -eq 'Preferred' -and $_.address -notlike '169.254.*'})
-   if(!$usable.Count){throw 'WINDOWS_NETWORK_ADDRESS_PENDING'}
+   # The configuration is portable. A lease depends on the destination L2.
+   if(!$usable.Count -and @($addresses|Where-Object {$_.origin -eq 'Manual' -or $_.state -ne 'Preferred' -or $_.address -notlike '169.254.*'}).Count){
+    throw 'WINDOWS_NETWORK_ADDRESS_PENDING'
+   }
+   $state.dhcp_lease=if($usable.Count){'LEASED'}else{'NO_LEASE'}
   }else{
    foreach($ip in $want.ipv4.addresses){
     $found=@($addresses|Where-Object {$_.address -eq $ip.address -and $_.prefix_length -eq $ip.prefix_length -and $_.skip_as_source -eq $ip.skip_as_source -and $_.origin -eq 'Manual' -and $_.state -eq 'Preferred'})
@@ -134,7 +138,7 @@ function Observe-V2KNetwork($items){
   foreach($route in $want.default_routes){
    if(@($state.routes|Where-Object {$_.next_hop -eq $route.next_hop -and $_.route_metric -eq $route.route_metric}).Count -ne 1){throw 'WINDOWS_NETWORK_ROUTE_MISMATCH'}
   }
-  if($want.dns.mode -eq 'dhcp' -and !$state.dns_servers.Count){throw 'WINDOWS_NETWORK_DNS_PENDING'}
+  if($want.dns.mode -eq 'dhcp' -and $state.dhcp_lease -ne 'NO_LEASE' -and !$state.dns_servers.Count){throw 'WINDOWS_NETWORK_DNS_PENDING'}
   $out+=@{target_mac=$want.target_mac;nic_uuid=$item.binding.id;network_uuid=$item.binding.network_uuid;interface_guid=$state.interface_guid;pnp_id=$state.pnp_id;ifindex=$state.ifindex;ipv4=$state.intent.ipv4;default_routes=$state.intent.default_routes;interface_metric=$state.intent.interface_metric;dns=$state.intent.dns;observed=$state;status='VERIFIED'}
  }
  return @{status='VERIFIED';interfaces=$out}

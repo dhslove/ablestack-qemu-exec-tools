@@ -504,7 +504,13 @@ n2k_transfer_cold_base_one() {
     done
     bytes_written="${source_size}"
   else
-    n2k_storage_copy_base "${source_path}" "${target_path}" "${target_storage}" "${target_format}" "${preallocation}" "${manifest}" "${idx}" || non_rbd_copy_rc=$?
+    local copy_log_dir="${N2K_WORKDIR:-$(dirname "$manifest")}/logs"
+    mkdir -p "$copy_log_dir" || return 2
+    local copy_log="$copy_log_dir/base_${idx}_attempt_1.log"
+    : > "$copy_log" || return 2
+    n2k_event INFO "sync.base" "$disk_id" file_copy_start '{"attempt":1}'
+    n2k_storage_copy_base "${source_path}" "${target_path}" "${target_storage}" "${target_format}" "${preallocation}" "${manifest}" "${idx}" >"$copy_log" 2>&1 || non_rbd_copy_rc=$?
+    cat "$copy_log" >&2
     if [[ "${non_rbd_copy_rc}" -ne 0 ]]; then
       n2k_transfer_cold_record_failure \
         "${manifest}" "${idx}" "${disk_id}" "${non_rbd_copy_rc}" "base_copy_failed" \
